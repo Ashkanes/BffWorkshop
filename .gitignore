@@ -1,0 +1,16 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+
+# IDE and user-specific files
+.vs/
+.vscode/
+.idea/
+*.user
+
+# Log files created at runtime
+logs/
+*.log
+
+# Local environment files (may contain secrets)
+.env

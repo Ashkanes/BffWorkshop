@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BFF Workshop — Client</title>
+  <style>
+    body { font-family: Tahoma, sans-serif; background: #f3f5f8; margin: 0; padding: 32px; color: #1f2937; }
+    .card { max-width: 640px; margin: 0 auto; background: #fff; border-radius: 12px; padding: 24px;
+            box-shadow: 0 2px 12px rgba(0,0,0,.08); }
+    h1 { margin-top: 0; font-size: 20px; }
+    .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px dashed #e5e7eb; }
+    .badge { padding: 2px 10px; border-radius: 999px; font-size: 12px; }
+    .ok { background: #dcfce7; color: #166534; }
+    .no { background: #fee2e2; color: #991b1b; }
+    .hint { color: #6b7280; font-size: 13px; margin-top: 16px; line-height: 1.8; }
+    button { padding: 8px 18px; border: 0; border-radius: 8px; background: #2563eb; color: #fff; cursor: pointer; font-family: inherit; }
+    button:hover { background: #1d4ed8; }
+    code { background: #f3f4f6; padding: 1px 5px; border-radius: 4px; direction: ltr; display: inline-block; }
+    dl { display: grid; grid-template-columns: 170px 1fr; gap: 6px 12px; font-size: 13px; margin: 12px 0 0; }
+    dt { color: #6b7280; }
+    dd { margin: 0; direction: ltr; text-align: right; word-break: break-all; }
+    #session { display: none; }
+    #account { display: none; margin-top: 18px; }
+    #account h2 { font-size: 15px; margin: 0 0 4px; }
+    #transfer { margin-top: 18px; padding-top: 14px; border-top: 1px solid #e5e7eb; }
+    #transfer h2 { font-size: 15px; margin: 0 0 8px; }
+    #transfer input { padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 6px; font-family: inherit; direction: ltr; }
+    #t-to { width: 190px; }
+    #t-amount { width: 100px; }
+    .form-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+    #t-result { margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>BFF Workshop — Client (مرحله ۸)</h1>
+
+    <div class="row"><span>وضعیت BFF</span><span id="bff" class="badge no">در حال بررسی...</span></div>
+    <div class="row"><span>وضعیت ورود</span><span id="auth" class="badge no">در حال بررسی...</span></div>
+
+    <p style="margin-top:20px">
+      <button id="loginBtn" onclick="location.href='/login'" style="display:none">ورود با IdP</button>
+    </p>
+
+    <div id="session">
+      <p style="margin-top:8px">
+        <button onclick="location.href='/logout'" style="background:#b91c1c">خروج (Logout)</button>
+      </p>
+      <dl>
+        <dt>UserId</dt><dd id="s-user"></dd>
+        <dt>SessionId (پیش‌نمایش)</dt><dd id="s-id"></dd>
+        <dt>CreatedAt</dt><dd id="s-created"></dd>
+        <dt>LastActivityAt</dt><dd id="s-last"></dd>
+        <dt>TokenExpiresAt</dt><dd id="s-token-exp"></dd>
+        <dt>AbsoluteExpiresAt</dt><dd id="s-abs-exp"></dd>
+      </dl>
+      <p class="hint">
+        این اطلاعات از <code>GET /api/me</code> می‌آید که فقط با Session معتبر جواب می‌دهد.
+        توکن‌ها اینجا نیستند؛ برای دیدن خلاصه‌ی ماسک‌شده‌شان
+        <a href="/api/debug/session" target="_blank">/api/debug/session</a> را باز کن (فقط Development).
+      </p>
+
+      <div id="account">
+        <h2>حساب بانکی (از طریق <code>GET /api/account</code> در BFF)</h2>
+        <dl>
+          <dt>Owner</dt><dd id="a-owner"></dd>
+          <dt>AccountNumber</dt><dd id="a-number"></dd>
+          <dt>Currency</dt><dd id="a-currency"></dd>
+          <dt>Balance</dt><dd id="a-balance"></dd>
+        </dl>
+        <p class="hint">
+          این درخواست از BFF به <code>https://localhost:7003/api/account</code> با هدر
+          <code>Authorization: Bearer &lt;access_token&gt;</code> می‌رود. مرورگر فقط SessionId را دارد
+          و JWT را نمی‌بیند؛ <code>Banking.Api</code> امضا، Issuer، Audience و انقضا را بررسی می‌کند و
+          Permission Service در IdP هم <code>ReadAccount</code> و <code>token_version</code> را چک می‌کند.
+        </p>
+
+        <div id="transfer">
+          <h2>انتقال وجه (<code>POST /api/transfer</code>)</h2>
+          <div class="form-row">
+            <label>حساب مقصد <input id="t-to" value="IR12-0009-0008-0007"></label>
+            <label>مبلغ <input id="t-amount" type="number" value="100000" min="1" step="1000"></label>
+            <button id="transferBtn" onclick="doTransfer()">انتقال</button>
+          </div>
+          <div id="t-result" class="hint"></div>
+          <p class="hint">
+            این Endpoint تغییردهنده است؛ BFF قبل از ارسال به بانک، Session را چک می‌کند و CSRF را با هدرهای
+            <code>Origin: https://localhost:7001</code> و <code>X-Requested-With: BffClient</code> بررسی می‌کند.
+            <code>Banking.Api</code> از Permission Service می‌پرسد که آیا کاربر <code>TransferMoney</code> دارد و
+            <code>token_version</code> توکن با نسخه‌ی فعلی کاربر برابر است یا نه.
+            آلیس <code>TransferMoney</code> دارد؛ بابا ندارد (با ورود با <code>bob</code> خطای 403 ببین).
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <p class="hint">
+      با کلیک روی ورود، BFF شما را به IdP می‌برد و بعد از تبادل Code با Token، توکن‌ها را در Session
+      (کش سمت سرور) ذخیره می‌کند و فقط یک Cookie با <code>HttpOnly; Secure; SameSite=Lax</code>
+      حاوی SessionId به مرورگر می‌دهد. در DevTools → Application → Cookies مقدار آن را ببین
+      (JavaScript نمی‌تواند آن را بخواند).
+      اگر Access Token منقضی شود، BFF بدون دخالت شما با Refresh Token توکن جدید می‌گیرد
+      (Refresh Token Rotation) و درخواست را تکرار می‌کند؛ مرورگر هیچ‌وقت توکنی نمی‌بیند.
+      با «خروج»، Refresh Token در IdP باطل، Session از کش حذف و کوکی پاک می‌شود.
+    </p>
+  </div>
+
+  <script>
+    function setBadge(id, text, ok) {
+      const el = document.getElementById(id);
+      el.textContent = text;
+      el.className = 'badge ' + (ok ? 'ok' : 'no');
+    }
+
+    async function loadHealth() {
+      try {
+        const data = await (await fetch('/api/health')).json();
+        setBadge('bff', data.status === 'up' ? 'Up' : 'Down', data.status === 'up');
+      } catch (e) {
+        setBadge('bff', 'Down', false);
+      }
+    }
+
+    async function loadSession() {
+      const res = await fetch('/api/me');
+      if (!res.ok) {
+        setBadge('auth', 'وارد نشده‌اید', false);
+        document.getElementById('loginBtn').style.display = 'inline-block';
+        document.getElementById('session').style.display = 'none';
+        document.getElementById('account').style.display = 'none';
+        return;
+      }
+
+      const s = await res.json();
+      setBadge('auth', 'وارد شده‌اید (' + s.userId + ')', true);
+      document.getElementById('loginBtn').style.display = 'none';
+      document.getElementById('session').style.display = 'block';
+
+      document.getElementById('s-user').textContent = s.userId;
+      document.getElementById('s-id').textContent = s.sessionIdPreview;
+      document.getElementById('s-created').textContent = s.createdAt;
+      document.getElementById('s-last').textContent = s.lastActivityAt;
+      document.getElementById('s-token-exp').textContent = s.tokenExpiresAt;
+      document.getElementById('s-abs-exp').textContent = s.absoluteExpiresAt;
+
+      await loadAccount();
+    }
+
+    async function loadAccount() {
+      const box = document.getElementById('account');
+      try {
+        const res = await fetch('/api/account');
+        if (!res.ok) { box.style.display = 'none'; return; }
+        const a = await res.json();
+        box.style.display = 'block';
+        document.getElementById('a-owner').textContent = a.owner;
+        document.getElementById('a-number').textContent = a.accountNumber;
+        document.getElementById('a-currency').textContent = a.currency;
+        document.getElementById('a-balance').textContent = a.balance;
+      } catch (e) {
+        box.style.display = 'none';
+      }
+    }
+
+    async function doTransfer() {
+      const box = document.getElementById('t-result');
+      box.textContent = 'در حال ارسال...';
+      try {
+        const res = await fetch('/api/transfer', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'BffClient'
+          },
+          body: JSON.stringify({
+            toAccountNumber: document.getElementById('t-to').value.trim(),
+            amount: Number(document.getElementById('t-amount').value)
+          })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          box.textContent = 'انتقال موفق: ' + data.amount + ' ' + data.currency +
+            ' از ' + data.fromAccountNumber + ' به ' + data.toAccountNumber +
+            ' — موجودی جدید: ' + data.newBalance;
+          await loadAccount();
+        } else {
+          box.textContent = 'خطا (' + res.status + '): ' + data.error + (data.message ? ' — ' + data.message : '');
+        }
+      } catch (e) {
+        box.textContent = 'خطای شبکه';
+      }
+    }
+
+    loadHealth();
+    loadSession();
+  </script>
+</body>
+</html>
